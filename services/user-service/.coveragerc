@@ -1,0 +1,10 @@
+[run]
+source = .
+omit =
+    .venv/*
+    tests/*
+    */site-packages/*
+
+[report]
+show_missing = true
+skip_empty = true
