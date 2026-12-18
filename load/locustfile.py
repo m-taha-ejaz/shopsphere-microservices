@@ -13,13 +13,18 @@ all backend services:
 The load goes up in steps (StepLoad below), from normal to increased workload.
 Run it the same way with the HPA disabled and enabled to compare the two.
 """
+import os
 import random
 import re
 import uuid
 
 from locust import HttpUser, LoadTestShape, between, task
 
-INSIGHT_WORK = 40000          # hash iterations per /insights request (same as CP9)
+# Workload profile, chosen by load/run_locust.sh (defaults = the "light" profile):
+#   INSIGHT_WORK  hash iterations per /insights request (CPU cost in product-service)
+#   STEPS         "users:seconds,..." for the step-load shape
+INSIGHT_WORK = int(os.getenv("INSIGHT_WORK", "40000"))
+STEPS = os.getenv("STEPS", "5:60,10:60,20:90,30:120")
 PRODUCT_IDS = range(1, 7)     # the 6 seeded products
 USER_ID_RE = re.compile(r"registered with ID (\d+)")
 
@@ -36,17 +41,17 @@ class Shopper(HttpUser):
         tag = uuid.uuid4().hex[:10]
         with self.client.post("/users", data={"name": f"Locust {tag}", "email": f"locust-{tag}@test.local"},
                               name=name, catch_response=True) as resp:
-            match = USER_ID_RE.search(resp.text)
-            if resp.ok and match:
+            match = USER_ID_RE.search(resp.text or "")
+            if resp.status_code == 200 and match:
                 self.user_id = self.user_id or int(match.group(1))
                 resp.success()
-            else:
+            else:  # status 0 = connection error (reset/refused/timeout)
                 resp.failure(f"registration not confirmed (HTTP {resp.status_code})")
 
     @task(5)
     def browse_catalogue(self):
         with self.client.get("/", name="GET / (catalogue)", catch_response=True) as resp:
-            if resp.ok and "Product Catalogue" not in resp.text:
+            if resp.status_code == 200 and "Product Catalogue" not in resp.text:
                 resp.failure("catalogue page without products")
 
     @task(3)
@@ -72,28 +77,23 @@ class Shopper(HttpUser):
         form = {"user_id": self.user_id, "product_id": random.choice(PRODUCT_IDS), "quantity": 1}
         with self.client.post("/orders", data=form, name="POST /orders (place order)",
                               catch_response=True) as resp:
-            if resp.ok and "confirmed" in resp.text:
+            if resp.status_code == 200 and "confirmed" in resp.text:
                 resp.success()
-            elif resp.ok:
+            elif resp.status_code == 200:
                 resp.failure("order rejected by the application")
-            # non-2xx responses are already counted as failures by Locust
+            # other codes and connection errors (status 0) are counted as failures by Locust
 
 
 class StepLoad(LoadTestShape):
     """Normal -> increased workload, in steps long enough for the HPA to react."""
 
-    # (concurrent users, seconds at that level, label)
-    steps = [
-        (5, 60, "normal"),
-        (10, 60, "moderate"),
-        (20, 90, "high"),
-        (30, 120, "peak"),
-    ]
+    # (concurrent users, seconds at that level), first step = normal workload
+    steps = [tuple(int(v) for v in step.split(":")) for step in STEPS.split(",")]
     spawn_rate = 5
 
     def tick(self):
         elapsed = self.get_run_time()
-        for users, duration, _label in self.steps:
+        for users, duration in self.steps:
             if elapsed < duration:
                 return users, self.spawn_rate
             elapsed -= duration
