@@ -262,6 +262,9 @@ pipeline {
                     echo "================ Applying manifests ================"
                     kubectl apply -f k8s-rendered/00-namespace.yaml
                     kubectl apply -f k8s-rendered/
+                    # record why each revision exists, shown by 'kubectl rollout history'
+                    kubectl -n "$NAMESPACE" annotate deployment user-service product-service order-service frontend \
+                        kubernetes.io/change-cause="Jenkins build #${BUILD_NUMBER}: image tag ${IMAGE_TAG}" --overwrite
 
                     echo "================ Waiting for rollouts ================"
                     for d in postgres user-service product-service order-service frontend; do

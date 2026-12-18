@@ -27,11 +27,15 @@ spec:
         app.kubernetes.io/name: order-service
         app.kubernetes.io/part-of: shopsphere
     spec:
-      terminationGracePeriodSeconds: 20
+      terminationGracePeriodSeconds: 30   # preStop 5 s + gunicorn graceful 15 s fits inside
       containers:
         - name: order-service
           image: __REGISTRY__/shopsphere-order-service:__TAG__
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:              # keep serving ~5 s while kube-proxy stops routing to this pod
+              exec:
+                command: ["sleep", "5"]
           ports:
             - name: http
               containerPort: 5003
