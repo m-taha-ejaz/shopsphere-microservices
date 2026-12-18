@@ -145,6 +145,51 @@ pipeline {
                 failure { echo 'UNIT TESTS FAILED - Docker images will NOT be built or deployed.' }
             }
         }
+
+        stage('4. Docker Images') {
+            steps {
+                script {
+                    // Unique, traceable tag: <build number>-<git commit>, e.g. 7-a1b2c3d
+                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${env.SHORT_SHA}"
+                }
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                                                  usernameVariable: 'DOCKERHUB_USER',
+                                                  passwordVariable: 'DOCKERHUB_TOKEN')]) {
+                    script { env.REGISTRY = env.DOCKERHUB_USER }   // reused by later stages
+                    sh '''
+                        echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin
+
+                        for svc in user-service product-service order-service frontend; do
+                            IMAGE="$DOCKERHUB_USER/shopsphere-$svc"
+                            echo "================ Building $IMAGE:$IMAGE_TAG ================"
+                            docker build \
+                                --label org.opencontainers.image.revision="$GIT_COMMIT" \
+                                --label org.opencontainers.image.version="$IMAGE_TAG" \
+                                --label org.opencontainers.image.source="$GIT_URL" \
+                                -t "$IMAGE:$IMAGE_TAG" \
+                                -t "$IMAGE:latest" \
+                                "services/$svc"
+                        done
+
+                        echo "================ Images built in this run ================"
+                        docker images --filter "reference=$DOCKERHUB_USER/shopsphere-*:$IMAGE_TAG" \
+                            --format "table {{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.Size}}"
+
+                        for svc in user-service product-service order-service frontend; do
+                            IMAGE="$DOCKERHUB_USER/shopsphere-$svc"
+                            echo "================ Pushing $IMAGE ================"
+                            docker push "$IMAGE:$IMAGE_TAG"
+                            docker push "$IMAGE:latest"
+                        done
+                        docker logout
+                    '''
+                }
+            }
+            post {
+                success { echo "Images pushed to DockerHub with tag ${env.IMAGE_TAG} (and 'latest')." }
+                failure { echo 'IMAGE BUILD/PUSH FAILED - functional tests and deployment will NOT run.' }
+            }
+        }
     }
 
     post {
