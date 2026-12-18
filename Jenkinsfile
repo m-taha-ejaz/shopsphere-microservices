@@ -301,6 +301,48 @@ pipeline {
                 }
             }
         }
+
+        stage('7. Monitoring (Prometheus & Grafana)') {
+            environment {
+                MON_NS = 'monitoring'
+            }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'grafana-admin',
+                                                  usernameVariable: 'GF_USER', passwordVariable: 'GF_PASS')]) {
+                    sh '''
+                        echo "================ Helm chart repository ================"
+                        helm version --short
+                        helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update
+                        helm repo update prometheus-community
+
+                        echo "======= Namespace + Grafana admin secret (from Jenkins credential, not Git) ======="
+                        kubectl create namespace "$MON_NS" --dry-run=client -o yaml | kubectl apply -f -
+                        kubectl -n "$MON_NS" create secret generic grafana-admin \
+                            --from-literal=admin-user="$GF_USER" --from-literal=admin-password="$GF_PASS" \
+                            --dry-run=client -o yaml | kubectl apply -f -
+
+                        echo "================ Install / upgrade kube-prometheus-stack ================"
+                        helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+                            -n "$MON_NS" -f monitoring/helm/kube-prometheus-stack-values.yaml \
+                            --wait --timeout 15m
+                        helm -n "$MON_NS" list
+
+                        echo "======= ServiceMonitor, alert rules and dashboard (monitoring as code) ======="
+                        kubectl apply -f monitoring/k8s/
+                        kubectl -n "$MON_NS" get servicemonitor,prometheusrule,configmap -l app.kubernetes.io/part-of=shopsphere
+                        kubectl -n "$MON_NS" get pods,svc -o wide
+
+                        bash monitoring/verify_monitoring.sh
+                    '''
+                }
+            }
+            post {
+                success { echo 'Monitoring ready: Prometheus on :9090 and Grafana on :3000 of the EC2 host.' }
+                failure {
+                    sh 'kubectl -n monitoring get pods -o wide; kubectl -n monitoring get events --sort-by=.lastTimestamp | tail -30 || true'
+                }
+            }
+        }
     }
 
     post {

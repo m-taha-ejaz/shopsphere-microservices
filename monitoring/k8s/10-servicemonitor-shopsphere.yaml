@@ -1,0 +1,25 @@
+# Tells Prometheus to scrape /metrics on every ShopSphere service (all pods behind it).
+# Muhammad Taha Ejaz (FA23-BCT-028)
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: shopsphere-services
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: shopsphere
+spec:
+  namespaceSelector:
+    matchNames: [shopsphere]
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [frontend, user-service, product-service, order-service]
+  endpoints:
+    - port: http          # the named port on each Service
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+      relabelings:           # namespace, pod and service labels are added automatically
+        - sourceLabels: [__meta_kubernetes_service_name]
+          targetLabel: app

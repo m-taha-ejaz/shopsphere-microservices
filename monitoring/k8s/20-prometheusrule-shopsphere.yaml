@@ -1,0 +1,70 @@
+# Alert rules for ShopSphere, evaluated by Prometheus (see Prometheus > Alerts).
+# Muhammad Taha Ejaz (FA23-BCT-028)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: shopsphere-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: shopsphere
+spec:
+  groups:
+    - name: shopsphere.availability
+      rules:
+        - alert: ShopSphereServiceDown
+          expr: sum by (app) (up{namespace="shopsphere"}) == 0
+          for: 1m
+          labels: { severity: critical }
+          annotations:
+            summary: "{{ $labels.app }} has no pod answering /metrics"
+        - alert: ShopSphereTargetDown
+          expr: up{namespace="shopsphere"} == 0
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "Pod {{ $labels.pod }} ({{ $labels.app }}) is not being scraped"
+        - alert: ShopSphereContainerRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="shopsphere"}[10m]) > 0
+          labels: { severity: warning }
+          annotations:
+            summary: "Container {{ $labels.container }} in {{ $labels.pod }} restarted in the last 10 minutes"
+        - alert: ShopSphereDeploymentReplicasMismatch
+          expr: |
+            kube_deployment_spec_replicas{namespace="shopsphere"}
+              != kube_deployment_status_replicas_available{namespace="shopsphere"}
+          for: 3m
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.deployment }} has fewer available replicas than desired"
+    - name: shopsphere.performance
+      rules:
+        - record: shopsphere:http_requests:rate1m
+          expr: |
+            sum by (app) (rate(flask_http_request_duration_seconds_count{namespace="shopsphere",
+              url_rule!~"/health|/ready|/metrics"}[1m]))
+        - record: shopsphere:http_latency_p95:2m
+          expr: |
+            histogram_quantile(0.95, sum by (le, app) (rate(flask_http_request_duration_seconds_bucket{
+              namespace="shopsphere", url_rule!~"/health|/ready|/metrics"}[2m])))
+        - alert: ShopSphereHighErrorRate
+          expr: |
+            sum by (app) (rate(flask_http_request_duration_seconds_count{namespace="shopsphere", status=~"5.."}[5m]))
+              / sum by (app) (rate(flask_http_request_duration_seconds_count{namespace="shopsphere"}[5m])) > 0.05
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.app }}: more than 5% of requests fail with 5xx"
+        - alert: ShopSphereSlowResponses
+          expr: shopsphere:http_latency_p95:2m > 1
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.app }}: p95 response time above 1 s"
+        - alert: ShopSphereHPAAtMaximum
+          expr: |
+            kube_horizontalpodautoscaler_status_current_replicas{namespace="shopsphere"}
+              >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="shopsphere"}
+          for: 2m
+          labels: { severity: info }
+          annotations:
+            summary: "HPA {{ $labels.horizontalpodautoscaler }} is at its maximum replicas - no headroom left"

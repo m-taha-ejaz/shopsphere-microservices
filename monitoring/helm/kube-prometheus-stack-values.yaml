@@ -1,0 +1,93 @@
+# kube-prometheus-stack values for ShopSphere on Minikube
+# CSC418 DevOps lab project - Muhammad Taha Ejaz (FA23-BCT-028)
+#
+# Installs: Prometheus Operator, Prometheus, Grafana (with Prometheus as its data
+# source), kube-state-metrics (deployments, replicas, HPAs, restarts) and
+# node-exporter (node CPU/memory). Pod CPU/memory comes from the kubelet's cAdvisor.
+# Sized small on purpose: the whole cluster runs on a 2-vCPU Minikube node.
+
+fullnameOverride: monitoring
+
+# --- Components that Minikube does not expose (they listen on 127.0.0.1 only) ---
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeEtcd: { enabled: false }
+kubeProxy: { enabled: false }
+
+# Alert routing (e-mail/Slack) is out of scope; alert rules are still evaluated
+# by Prometheus and visible on its Alerts page.
+alertmanager:
+  enabled: false
+
+defaultRules:
+  create: true          # keeps the recording rules the built-in dashboards rely on
+  rules:
+    alertmanager: false
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30090     # nginx on the EC2 host forwards :9090 here
+  prometheusSpec:
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 3d
+    # Pick up every ServiceMonitor / PodMonitor / PrometheusRule in the cluster,
+    # not only the ones carrying this Helm release's label.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    externalLabels:
+      cluster: minikube-csc418
+    resources:
+      requests: { cpu: 50m, memory: 300Mi }
+      limits: { memory: 1Gi }
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+grafana:
+  service:
+    type: NodePort
+    nodePort: 30030     # nginx on the EC2 host forwards :3000 here
+  admin:
+    # created by the Jenkins pipeline from the 'grafana-admin' credential,
+    # so no password is stored in Git
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  defaultDashboardsTimezone: browser
+  resources:
+    requests: { cpu: 25m, memory: 128Mi }
+    limits: { memory: 384Mi }
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard      # ConfigMaps with this label become dashboards
+      labelValue: "1"
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true
+  grafana.ini:
+    analytics:
+      check_for_updates: false
+      reporting_enabled: false
+    users:
+      default_theme: light
