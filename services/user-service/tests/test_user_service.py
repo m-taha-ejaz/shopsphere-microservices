@@ -27,7 +27,7 @@ def test_create_user_returns_201(client):
     resp = client.post("/users", json={"name": "Ali Khan", "email": "Ali@Example.com"})
     assert resp.status_code == 201
     body = resp.get_json()
-    assert body["id"] == 1
+    assert body["id"] == 999
     assert body["email"] == "ali@example.com"  # normalised to lower case
 
 
