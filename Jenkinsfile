@@ -204,7 +204,7 @@ pipeline {
             steps {
                 sh '''
                     # Test exactly the images built and pushed in stage 4
-                    export DOCKERHUB_USER="$REGISTRY" IMAGE_TAG="$IMAGE_TAG"
+                    export DOCKERHUB_USER="$REGISTRY" IMAGE_TAG="$IMAGE_TAG" APP_VERSION="$IMAGE_TAG"
                     export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
                     export DEMO_FAILURE="$( [ "$DEMO_FUNCTIONAL_FAILURE" = "true" ] && echo 1 || true )"
                     rm -rf tests/functional/reports
