@@ -62,11 +62,30 @@ kubectl delete -f cleanup/wipe-postgres-data.yaml --ignore-not-found
 # ---------------------------------------------------------------- 4. Monitoring
 step "4. Prometheus and Grafana (kube-prometheus-stack)"
 helm -n "$MON_NS" list 2>/dev/null || true
-helm -n "$MON_NS" uninstall monitoring --wait --timeout 5m 2>/dev/null || echo "release 'monitoring' not installed"
+# Order matters: the operator puts finalizers on its custom resources (Prometheus, ...).
+# Delete those resources FIRST, while the operator is still running to release them;
+# uninstalling the operator first leaves them stuck and the namespace never terminates.
+kubectl delete -f monitoring/k8s/ --ignore-not-found --timeout=60s
+for kind in prometheuses alertmanagers thanosrulers prometheusagents; do
+  kubectl get crd "$kind.monitoring.coreos.com" >/dev/null 2>&1 &&
+    kubectl -n "$MON_NS" delete "$kind.monitoring.coreos.com" --all --ignore-not-found --timeout=120s
+done
+if helm -n "$MON_NS" status monitoring >/dev/null 2>&1; then
+  helm -n "$MON_NS" uninstall monitoring --wait --timeout 5m
+else
+  echo "release 'monitoring' not installed"
+fi
+# Safety net: if anything still carries a finalizer (operator already gone), release it
+for crd in $(kubectl get crd -o name | grep 'monitoring.coreos.com' | cut -d/ -f2); do
+  kubectl get "$crd" -A -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' 2>/dev/null |
+  while read -r ns name; do
+    [ -n "$name" ] && kubectl -n "$ns" patch "$crd" "$name" --type merge -p '{"metadata":{"finalizers":null}}'
+  done
+done
 kubectl delete namespace "$MON_NS" --ignore-not-found --wait=true --timeout=180s
 # Helm never deletes CRDs; remove the Prometheus Operator CRDs so nothing of the stack remains
 CRDS=$(kubectl get crd -o name | grep 'monitoring.coreos.com' || true)
-if [ -n "$CRDS" ]; then kubectl delete $CRDS; else echo "no monitoring CRDs left"; fi
+if [ -n "$CRDS" ]; then kubectl delete $CRDS --timeout=120s; else echo "no monitoring CRDs left"; fi
 
 # ---------------------------------------------------------------- verify
 step "5. Verification - nothing of ShopSphere should be left"
