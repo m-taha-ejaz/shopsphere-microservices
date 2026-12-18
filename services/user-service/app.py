@@ -128,3 +128,5 @@ def create_app(test_config=None):
         return jsonify(user.to_dict()), 201
 
     return app
+
+def broken_function(:
