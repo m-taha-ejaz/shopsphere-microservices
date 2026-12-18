@@ -326,7 +326,7 @@ pipeline {
                             --dry-run=client -o yaml | kubectl apply -f -
 
                         echo "================ Install / upgrade kube-prometheus-stack ================"
-                        helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+                        helm upgrade --install monitoring prometheus-community/kube-prometheus-stack --version 96.8.2 \
                             -n "$MON_NS" -f monitoring/helm/kube-prometheus-stack-values.yaml \
                             --wait --timeout 15m
                         helm -n "$MON_NS" list
