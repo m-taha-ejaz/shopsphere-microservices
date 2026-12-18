@@ -28,10 +28,15 @@ services:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     volumes:
       - ./tests/functional:/tests
-    command: >
-      sh -c "pip install -q -r requirements.txt &&
-             pytest --junitxml=reports/functional-results.xml
-                    --html=reports/functional-report.html --self-contained-html"
+    # pytest's exit code is preserved; reports are made world-writable so the
+    # Jenkins user (not root) can archive and later delete them.
+    command:
+      - sh
+      - -c
+      - >-
+        pip install -q --root-user-action=ignore -r requirements.txt;
+        pytest --junitxml=reports/functional-results.xml --html=reports/functional-report.html --self-contained-html;
+        rc=$$?; chmod -R a+rwX reports .pytest_cache 2>/dev/null; exit $$rc
     depends_on:
       frontend: { condition: service_healthy }
       selenium: { condition: service_healthy }

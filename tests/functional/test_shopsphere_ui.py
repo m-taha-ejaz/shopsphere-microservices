@@ -32,7 +32,13 @@ def register_user(driver, base_url, name=None, email=None):
     driver.get(f"{base_url}/users")
     wait_for(driver, (By.ID, "name")).send_keys(name)
     driver.find_element(By.ID, "email").send_keys(email)
-    driver.find_element(By.ID, "register-btn").click()
+    button = driver.find_element(By.ID, "register-btn")
+    button.click()
+    # Wait until the POST -> redirect has fully completed: the old page must be
+    # gone and the result message visible. Without this, the next driver.get()
+    # can race with the redirect (a real bug found during the first test run).
+    WebDriverWait(driver, 15).until(EC.staleness_of(button))
+    wait_for(driver, (By.ID, "flash-message"))
     return name, email
 
 
