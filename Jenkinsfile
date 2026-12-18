@@ -31,6 +31,11 @@ pipeline {
         githubPush()            // run automatically on every push (GitHub webhook)
     }
 
+    parameters {
+        booleanParam(name: 'DEMO_FUNCTIONAL_FAILURE', defaultValue: false,
+                     description: 'Run one deliberately failing Selenium test to demonstrate failure screenshots and the quality gate')
+    }
+
     options {
         skipDefaultCheckout(true)   // checkout happens explicitly in stage 1
         timestamps()
@@ -188,6 +193,52 @@ pipeline {
             post {
                 success { echo "Images pushed to DockerHub with tag ${env.IMAGE_TAG} (and 'latest')." }
                 failure { echo 'IMAGE BUILD/PUSH FAILED - functional tests and deployment will NOT run.' }
+            }
+        }
+
+        stage('5. Functional Tests') {
+            environment {
+                // A separate compose project per build, so runs never collide
+                COMPOSE = "docker compose -p shopsphere-ci-${env.BUILD_NUMBER} -f docker-compose.yml -f docker-compose.test.yml"
+            }
+            steps {
+                sh '''
+                    # Test exactly the images built and pushed in stage 4
+                    export DOCKERHUB_USER="$REGISTRY" IMAGE_TAG="$IMAGE_TAG"
+                    export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
+                    export DEMO_FAILURE="$( [ "$DEMO_FUNCTIONAL_FAILURE" = "true" ] && echo 1 || true )"
+                    rm -rf tests/functional/reports
+
+                    echo "========== Starting test environment (images tagged $IMAGE_TAG) =========="
+                    $COMPOSE up -d --no-build --wait --wait-timeout 240
+                    $COMPOSE ps
+                    echo "========== Images under test =========="
+                    $COMPOSE images
+
+                    echo "========== Running Selenium WebDriver tests =========="
+                    $COMPOSE run --rm functional-tests
+                '''
+            }
+            post {
+                always {
+                    junit testResults: 'tests/functional/reports/functional-results.xml', allowEmptyResults: true
+                    publishHTML(target: [
+                        reportName: 'Selenium Functional Test Report',
+                        reportDir: 'tests/functional/reports',
+                        reportFiles: 'functional-report.html',
+                        keepAll: true, alwaysLinkToLastBuild: true, allowMissing: true
+                    ])
+                    archiveArtifacts artifacts: 'tests/functional/reports/**', allowEmptyArchive: true
+                    sh '''
+                        export DOCKERHUB_USER="$REGISTRY" IMAGE_TAG="$IMAGE_TAG"
+                        $COMPOSE logs --no-color > functional-test-environment.log 2>&1 || true
+                        $COMPOSE down -v --remove-orphans || true
+                    '''
+                    archiveArtifacts artifacts: 'functional-test-environment.log', allowEmptyArchive: true
+                }
+                failure {
+                    echo 'FUNCTIONAL TESTS FAILED - screenshots of failed tests are archived under Build Artifacts. Deployment will NOT run.'
+                }
             }
         }
     }

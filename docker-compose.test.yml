@@ -21,22 +21,30 @@ services:
   functional-tests:
     image: python:3.12-slim
     profiles: ["test"]
+    # Jenkins passes its own UID/GID so every report file it creates is owned
+    # by the jenkins user (no root-owned files left in the workspace).
+    user: "${HOST_UID:-0}:${HOST_GID:-0}"
     working_dir: /tests
     environment:
       BASE_URL: http://frontend:5000
       SELENIUM_URL: http://selenium:4444/wd/hub
+      DEMO_FAILURE: ${DEMO_FAILURE:-}
+      HOME: /tmp
+      PYTHONUSERBASE: /tmp/.local
+      PYTHONDONTWRITEBYTECODE: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     volumes:
       - ./tests/functional:/tests
-    # pytest's exit code is preserved; reports are made world-writable so the
-    # Jenkins user (not root) can archive and later delete them.
+    # pytest's exit code is returned, so a failed test fails the pipeline stage.
     command:
       - sh
       - -c
       - >-
-        pip install -q --root-user-action=ignore -r requirements.txt;
-        pytest --junitxml=reports/functional-results.xml --html=reports/functional-report.html --self-contained-html;
-        rc=$$?; chmod -R a+rwX reports .pytest_cache 2>/dev/null; exit $$rc
+        pip install -q --user --root-user-action=ignore -r requirements.txt &&
+        python -m pytest -p no:cacheprovider
+        --junitxml=reports/functional-results.xml
+        --html=reports/functional-report.html --self-contained-html;
+        rc=$$?; chmod -R a+rwX reports 2>/dev/null; exit $$rc
     depends_on:
       frontend: { condition: service_healthy }
       selenium: { condition: service_healthy }
