@@ -52,7 +52,7 @@ spec:
                 name: shopsphere-config
           resources:
             requests:
-              cpu: 50m
+              cpu: 25m       # right-sized (CP12): measured ~1m idle, <20m under load
               memory: 96Mi
             limits:
               cpu: 250m

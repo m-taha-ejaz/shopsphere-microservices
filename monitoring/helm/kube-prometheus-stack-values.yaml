@@ -45,7 +45,7 @@ prometheus:
     externalLabels:
       cluster: minikube-csc418
     resources:
-      requests: { cpu: 50m, memory: 300Mi }
+      requests: { cpu: 25m, memory: 300Mi }   # right-sized (CP12)
       limits: { memory: 1Gi }
 
 prometheusOperator:
@@ -78,6 +78,9 @@ grafana:
     requests: { cpu: 25m, memory: 128Mi }
     limits: { memory: 384Mi }
   sidecar:
+    datasources:
+      alertmanager:
+        enabled: false      # Alertmanager is disabled above, so no data source for it
     dashboards:
       enabled: true
       label: grafana_dashboard      # ConfigMaps with this label become dashboards

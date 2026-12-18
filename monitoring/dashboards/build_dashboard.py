@@ -31,7 +31,7 @@ def row(title, y):
                    "gridPos": {"h": 1, "w": 24, "x": 0, "y": y}, "panels": []})
 
 
-def stat(title, expr, x, y, unit="none", decimals=None, thresholds=None, desc=""):
+def stat(title, expr, x, y, unit="none", decimals=None, thresholds=None, desc="", no_value="0"):
     steps = thresholds or [{"color": "green", "value": None}]
     p = {"type": "stat", "title": title, "id": _id(), "datasource": DS, "description": desc,
          "gridPos": {"h": 4, "w": 4, "x": x, "y": y},
@@ -39,7 +39,8 @@ def stat(title, expr, x, y, unit="none", decimals=None, thresholds=None, desc=""
          "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
                      "colorMode": "background", "graphMode": "none", "textMode": "value",
                      "justifyMode": "center"},
-         "fieldConfig": {"defaults": {"unit": unit, "thresholds": {"mode": "absolute", "steps": steps}},
+         "fieldConfig": {"defaults": {"unit": unit, "noValue": no_value,
+                                      "thresholds": {"mode": "absolute", "steps": steps}},
                          "overrides": []}}
     if decimals is not None:
         p["fieldConfig"]["defaults"]["decimals"] = decimals
@@ -90,7 +91,8 @@ stat("Frontend requests / s", f'sum(shopsphere:http_requests:rate1m{{app="fronte
      8, 1, unit="reqps", decimals=1, desc="User-facing throughput (probe traffic excluded)")
 stat("Frontend p95 response time", 'shopsphere:http_latency_p95:2m{app="frontend"}', 12, 1, unit="s",
      decimals=3, thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 0.5},
-                             {"color": "red", "value": 1}])
+                             {"color": "red", "value": 1}],
+     no_value="idle", desc="No value means no user traffic in the last 2 minutes")
 stat("Frontend 5xx error rate",
      f'100 * (sum(rate(flask_http_request_duration_seconds_count{{{NS}, app="frontend", status=~"5.."}}[5m])) or vector(0))'
      f' / sum(rate(flask_http_request_duration_seconds_count{{{NS}, app="frontend"}}[5m]))',

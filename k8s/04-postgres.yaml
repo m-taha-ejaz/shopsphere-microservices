@@ -34,7 +34,7 @@ spec:
               value: /var/lib/postgresql/data/pgdata
           resources:
             requests:
-              cpu: 100m
+              cpu: 50m       # right-sized (CP12): measured ~8-17m
               memory: 128Mi
             limits:
               cpu: 500m

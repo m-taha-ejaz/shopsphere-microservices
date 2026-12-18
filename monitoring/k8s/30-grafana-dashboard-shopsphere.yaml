@@ -102,6 +102,7 @@ data:
           "fieldConfig": {
             "defaults": {
               "unit": "none",
+              "noValue": "0",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -165,6 +166,7 @@ data:
           "fieldConfig": {
             "defaults": {
               "unit": "none",
+              "noValue": "0",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -220,6 +222,7 @@ data:
           "fieldConfig": {
             "defaults": {
               "unit": "reqps",
+              "noValue": "0",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -242,7 +245,7 @@ data:
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "",
+          "description": "No value means no user traffic in the last 2 minutes",
           "gridPos": {
             "h": 4,
             "w": 4,
@@ -276,6 +279,7 @@ data:
           "fieldConfig": {
             "defaults": {
               "unit": "s",
+              "noValue": "idle",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -340,6 +344,7 @@ data:
           "fieldConfig": {
             "defaults": {
               "unit": "percent",
+              "noValue": "0",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -404,6 +409,7 @@ data:
           "fieldConfig": {
             "defaults": {
               "unit": "none",
+              "noValue": "0",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [

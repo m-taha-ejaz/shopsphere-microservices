@@ -12,3 +12,4 @@ k8s-rendered/
 functional-test-environment.log
 hpa-watch*.log
 *-results.csv
+load/results/
