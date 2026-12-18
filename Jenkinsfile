@@ -5,7 +5,7 @@
 //
 //  Stages: 1 Code Fetch -> 2 Build -> 3 Unit Tests -> 4 Docker Images
 //          -> 5 Functional Tests -> 6 Kubernetes Deploy -> 7 Monitoring
-//          -> 8 Cleanup                    (stages are added checkpoint by checkpoint)
+//          -> 8 Cleanup (verification window, then full teardown)
 // ============================================================================
 // ---------------------------------------------------------------------------
 // Helpers: run the same steps for every microservice, in parallel branches
@@ -34,6 +34,10 @@ pipeline {
     parameters {
         booleanParam(name: 'DEMO_FUNCTIONAL_FAILURE', defaultValue: false,
                      description: 'Run one deliberately failing Selenium test to demonstrate failure screenshots and the quality gate')
+        booleanParam(name: 'RUN_CLEANUP', defaultValue: true,
+                     description: 'Stage 8: tear everything down after the verification window')
+        string(name: 'CLEANUP_DELAY_MINUTES', defaultValue: '10',
+               description: 'Stage 8: minutes to keep the deployment for verification before cleanup starts')
     }
 
     options {
@@ -340,6 +344,46 @@ pipeline {
                 success { echo 'Monitoring ready: Prometheus on :9090 and Grafana on :3000 of the EC2 host.' }
                 failure {
                     sh 'kubectl -n monitoring get pods -o wide; kubectl -n monitoring get events --sort-by=.lastTimestamp | tail -30 || true'
+                }
+            }
+        }
+
+        stage('8. Cleanup') {
+            when {
+                expression { return params.RUN_CLEANUP }
+            }
+            steps {
+                script {
+                    int delay = (params.CLEANUP_DELAY_MINUTES ?: '10').trim().toInteger()
+                    echo "Verification window: application and monitoring stay up for ${delay} minute(s)."
+                    echo 'App http://<EC2-IP>/  |  Grafana http://<EC2-IP>:3000  |  Prometheus http://<EC2-IP>:9090'
+                    long started = System.currentTimeMillis()
+                    String decision = 'Clean up now'
+                    try {
+                        timeout(time: delay, unit: 'MINUTES') {
+                            decision = input(
+                                message: "Cleanup starts automatically in ${delay} min. Clean up now, or keep the environment?",
+                                ok: 'Confirm',
+                                parameters: [choice(name: 'ACTION',
+                                                    choices: ['Clean up now', 'Keep environment (skip cleanup)'],
+                                                    description: 'Leave this page alone to clean up when the window ends')])
+                        }
+                    } catch (err) {
+                        // timeout -> the window ended, clean up; the Abort button -> keep the environment
+                        long waited = (System.currentTimeMillis() - started) / 1000
+                        decision = (waited >= delay * 60 - 5) ? 'Clean up now' : 'Keep environment (skip cleanup)'
+                        echo "Verification window closed after ${waited} s without a choice -> ${decision}"
+                    }
+                    env.CLEANUP_DECISION = decision
+                }
+                script {
+                    if (env.CLEANUP_DECISION == 'Clean up now') {
+                        sh 'bash cleanup/cleanup.sh'
+                        currentBuild.description = "${currentBuild.description ?: ''} | cleaned up"
+                    } else {
+                        echo 'Cleanup skipped - the environment stays deployed.'
+                        currentBuild.description = "${currentBuild.description ?: ''} | kept"
+                    }
                 }
             }
         }
