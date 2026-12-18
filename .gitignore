@@ -8,3 +8,5 @@ reports/
 venv/
 *.pem
 .env
+k8s-rendered/
+functional-test-environment.log

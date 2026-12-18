@@ -241,6 +241,63 @@ pipeline {
                 }
             }
         }
+
+        stage('6. Deploy to Kubernetes') {
+            environment {
+                NAMESPACE = 'shopsphere'
+            }
+            steps {
+                sh '''
+                    echo "================ Target cluster ================"
+                    kubectl config current-context
+                    kubectl get nodes -o wide
+
+                    echo "======= Rendering manifests with image $REGISTRY/shopsphere-*:$IMAGE_TAG ======="
+                    rm -rf k8s-rendered && mkdir k8s-rendered
+                    for f in k8s/*.yaml; do
+                        sed -e "s#__REGISTRY__#$REGISTRY#g" -e "s#__TAG__#$IMAGE_TAG#g" "$f" > "k8s-rendered/$(basename "$f")"
+                    done
+                    grep -h "image:" k8s-rendered/*.yaml
+
+                    echo "================ Applying manifests ================"
+                    kubectl apply -f k8s-rendered/00-namespace.yaml
+                    kubectl apply -f k8s-rendered/
+
+                    echo "================ Waiting for rollouts ================"
+                    for d in postgres user-service product-service order-service frontend; do
+                        kubectl -n "$NAMESPACE" rollout status deployment/$d --timeout=300s
+                    done
+
+                    echo "================ Deployed resources ================"
+                    kubectl -n "$NAMESPACE" get deployments,pods,services,pvc,hpa -o wide
+                    kubectl get pv shopsphere-postgres-pv
+
+                    echo "================ Images running in the cluster ================"
+                    kubectl -n "$NAMESPACE" get deployments \
+                        -o custom-columns='DEPLOYMENT:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,READY:.status.readyReplicas'
+
+                    echo "================ Smoke test through the NodePort ================"
+                    NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+                    APP_URL="http://$NODE_IP:30080"
+                    for i in $(seq 1 30); do
+                        curl -sf "$APP_URL/health" > /dev/null && break
+                        echo "waiting for frontend ($i)..."; sleep 3
+                    done
+                    curl -sf "$APP_URL/health"; echo
+                    STATUS_PAGE=$(curl -sf "$APP_URL/status")
+                    UP_COUNT=$(echo "$STATUS_PAGE" | grep -o 'badge ok">UP' | wc -l)
+                    echo "Services reporting UP on $APP_URL/status: $UP_COUNT/4"
+                    [ "$UP_COUNT" -eq 4 ] || { echo "Not all services are UP"; exit 1; }
+                    curl -sf "$APP_URL/" | grep -q "Product Catalogue" && echo "Home page OK - application is accessible"
+                '''
+            }
+            post {
+                success { echo "ShopSphere ${env.IMAGE_TAG} deployed to Minikube namespace 'shopsphere'." }
+                failure {
+                    sh 'kubectl -n shopsphere get pods -o wide; kubectl -n shopsphere get events --sort-by=.lastTimestamp | tail -30 || true'
+                }
+            }
+        }
     }
 
     post {

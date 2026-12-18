@@ -1,0 +1,7 @@
+# ShopSphere - Kubernetes namespace (Muhammad Taha Ejaz, FA23-BCT-028)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shopsphere
+  labels:
+    app.kubernetes.io/part-of: shopsphere

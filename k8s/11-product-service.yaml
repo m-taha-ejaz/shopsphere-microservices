@@ -1,0 +1,85 @@
+# product-service: catalogue + stock + CPU-heavy insights (autoscaled by HPA)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: product-service
+  namespace: shopsphere
+  labels:
+    app: product-service
+    app.kubernetes.io/name: product-service
+    app.kubernetes.io/part-of: shopsphere
+spec:
+  # replicas are managed by the HorizontalPodAutoscaler (see 20-hpa.yaml)
+  revisionHistoryLimit: 5
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1           # start one new pod at a time...
+      maxUnavailable: 0     # ...and never remove an old pod before the new one is Ready
+  selector:
+    matchLabels:
+      app: product-service
+  template:
+    metadata:
+      labels:
+        app: product-service
+        app.kubernetes.io/name: product-service
+        app.kubernetes.io/part-of: shopsphere
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: product-service
+          image: __REGISTRY__/shopsphere-product-service:__TAG__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 5002
+          env:
+            - name: APP_VERSION
+              value: "__TAG__"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: shopsphere-db
+                  key: DATABASE_URL
+          envFrom:
+            - configMapRef:
+                name: shopsphere-config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          startupProbe:          # allow up to 90 s for the first start (DB may still be booting)
+            httpGet: { path: /health, port: http }
+            periodSeconds: 3
+            failureThreshold: 30
+          readinessProbe:        # only send traffic when the service (and its DB) is ready
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:         # restart the container if it stops responding
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: product-service
+  namespace: shopsphere
+  labels:
+    app: product-service
+    app.kubernetes.io/name: product-service
+    app.kubernetes.io/part-of: shopsphere
+spec:
+  type: ClusterIP
+  selector:
+    app: product-service
+  ports:
+    - name: http
+      port: 5002
+      targetPort: http

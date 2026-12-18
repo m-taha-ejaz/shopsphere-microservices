@@ -1,0 +1,36 @@
+# Persistent storage for PostgreSQL.
+# PersistentVolume = a piece of storage on the Minikube node (/data survives
+# Minikube restarts). PersistentVolumeClaim = the database's request for it.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: shopsphere-postgres-pv
+  labels:
+    app.kubernetes.io/part-of: shopsphere
+    type: local
+spec:
+  storageClassName: manual
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: /data/shopsphere-postgres
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shopsphere-postgres-pvc
+  namespace: shopsphere
+  labels:
+    app.kubernetes.io/part-of: shopsphere
+spec:
+  storageClassName: manual
+  volumeName: shopsphere-postgres-pv
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

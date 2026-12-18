@@ -1,0 +1,14 @@
+# Service discovery: every microservice reaches the others through the
+# Kubernetes Service DNS names below (ClusterIP Services in this namespace).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shopsphere-config
+  namespace: shopsphere
+  labels:
+    app.kubernetes.io/part-of: shopsphere
+data:
+  USER_SERVICE_URL: http://user-service:5001
+  PRODUCT_SERVICE_URL: http://product-service:5002
+  ORDER_SERVICE_URL: http://order-service:5003
+  UPSTREAM_TIMEOUT: "5"
