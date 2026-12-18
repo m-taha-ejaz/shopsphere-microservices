@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Products{% endblock %}
+{% block content %}
+<h1 id="page-title">Product Catalogue</h1>
+<p class="lead">Live data from <strong>product-service</strong>.</p>
+<div class="grid" id="product-list">
+  {% for p in products %}
+  <div class="card product-card" id="product-{{ p.id }}">
+    <h3 class="product-name">{{ p.name }}</h3>
+    <p class="price">${{ '%.2f' % p.price }}</p>
+    <p class="stock">In stock: <span class="stock-value" id="stock-{{ p.id }}">{{ p.stock }}</span></p>
+  </div>
+  {% else %}
+  <p id="no-products">No products available.</p>
+  {% endfor %}
+</div>
+{% endblock %}

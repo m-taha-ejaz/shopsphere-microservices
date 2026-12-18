@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Insights{% endblock %}
+{% block content %}
+<h1 id="page-title">Demand Insights</h1>
+<p class="lead">CPU-intensive analytics computed by <strong>product-service</strong>
+(pod <code id="insight-pod">{{ data.pod }}</code>) in
+<strong id="insight-elapsed">{{ data.elapsed_ms }}</strong> ms using {{ data.work }} hash iterations.</p>
+<table class="card" id="insights-table">
+  <thead><tr><th>Product</th><th>Demand score</th></tr></thead>
+  <tbody>
+    {% for i in data.insights %}
+    <tr><td>{{ i.name }}</td><td>
+      <div class="bar"><span style="width: {{ i.demand_score }}%"></span></div> {{ i.demand_score }}
+    </td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

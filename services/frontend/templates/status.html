@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Status{% endblock %}
+{% block content %}
+<h1 id="page-title">Service Status</h1>
+<table class="card" id="status-table">
+  <thead><tr><th>Service</th><th>Status</th><th>Version</th><th>Pod</th></tr></thead>
+  <tbody>
+    <tr><td>frontend</td><td><span class="badge ok">UP</span></td><td>{{ app_version }}</td><td>{{ pod_name }}</td></tr>
+    {% for name, s in services.items() %}
+    <tr id="status-{{ name }}">
+      <td>{{ name }}</td>
+      <td><span class="badge {{ 'ok' if s.status == 'UP' else 'down' }}">{{ s.status }}</span></td>
+      <td>{{ s.version or '-' }}</td>
+      <td>{{ s.pod or s.error or '-' }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

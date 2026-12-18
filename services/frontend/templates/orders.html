@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Orders{% endblock %}
+{% block content %}
+<h1 id="page-title">Orders</h1>
+<p class="lead">Placing an order calls <strong>order-service</strong>, which validates the user with
+<strong>user-service</strong> and reserves stock with <strong>product-service</strong>.</p>
+<div class="two-col">
+  <form class="card" method="post" action="{{ url_for('place_order') }}" id="order-form">
+    <h2>Place an order</h2>
+    <label for="user_id">Customer</label>
+    <select id="user_id" name="user_id" required>
+      <option value="">-- choose a user --</option>
+      {% for u in users %}
+      <option value="{{ u.id }}">{{ u.name }} ({{ u.email }})</option>
+      {% endfor %}
+    </select>
+    <label for="product_id">Product</label>
+    <select id="product_id" name="product_id" required>
+      <option value="">-- choose a product --</option>
+      {% for p in products %}
+      <option value="{{ p.id }}">{{ p.name }} - ${{ '%.2f' % p.price }} ({{ p.stock }} left)</option>
+      {% endfor %}
+    </select>
+    <label for="quantity">Quantity</label>
+    <input id="quantity" name="quantity" type="number" min="1" value="1" required>
+    <button id="order-btn" type="submit">Place order</button>
+  </form>
+
+  <div class="card">
+    <h2>Recent orders (<span id="order-count">{{ orders|length }}</span>)</h2>
+    <table id="orders-table">
+      <thead><tr><th>#</th><th>Customer</th><th>Product</th><th>Qty</th><th>Total</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for o in orders %}
+        <tr class="order-row">
+          <td>{{ o.id }}</td><td>{{ o.user_name }}</td><td>{{ o.product_name }}</td>
+          <td>{{ o.quantity }}</td><td>${{ '%.2f' % o.total_price }}</td>
+          <td><span class="badge">{{ o.status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

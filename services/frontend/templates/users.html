@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1 id="page-title">Users</h1>
+<div class="two-col">
+  <form class="card" method="post" action="{{ url_for('register_user') }}" id="register-form">
+    <h2>Register a user</h2>
+    <label for="name">Full name</label>
+    <input id="name" name="name" type="text" required>
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required>
+    <button id="register-btn" type="submit">Register</button>
+  </form>
+
+  <div class="card">
+    <h2>Registered users (<span id="user-count">{{ users|length }}</span>)</h2>
+    <table id="users-table">
+      <thead><tr><th>ID</th><th>Name</th><th>Email</th></tr></thead>
+      <tbody>
+        {% for u in users %}
+        <tr><td>{{ u.id }}</td><td>{{ u.name }}</td><td class="user-email">{{ u.email }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

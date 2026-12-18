@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Service unavailable{% endblock %}
+{% block content %}
+<h1 id="page-title">Service temporarily unavailable</h1>
+<div class="flash flash-error" id="error-message">A backend service could not be reached: {{ message }}</div>
+<p><a href="{{ url_for('status') }}">Check service status</a></p>
+{% endblock %}

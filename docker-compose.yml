@@ -1,0 +1,71 @@
+# ShopSphere - local / CI environment (Muhammad Taha Ejaz, FA23-BCT-028)
+#
+#   docker compose up -d --build        # build images from source and start
+#   FRONTEND_PORT=80 docker compose up -d --build
+#
+# Jenkins sets DOCKERHUB_USER and IMAGE_TAG so the exact images built by the
+# pipeline are the ones that get tested.
+name: shopsphere
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql://shop:shop@postgres:5432/shopdb
+  APP_VERSION: ${APP_VERSION:-v1.0.0}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shopdb
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d shopdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  user-service:
+    build: ./services/user-service
+    image: ${DOCKERHUB_USER:-shopsphere}/shopsphere-user-service:${IMAGE_TAG:-latest}
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  product-service:
+    build: ./services/product-service
+    image: ${DOCKERHUB_USER:-shopsphere}/shopsphere-product-service:${IMAGE_TAG:-latest}
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  order-service:
+    build: ./services/order-service
+    image: ${DOCKERHUB_USER:-shopsphere}/shopsphere-order-service:${IMAGE_TAG:-latest}
+    environment:
+      <<: *backend-env
+      USER_SERVICE_URL: http://user-service:5001
+      PRODUCT_SERVICE_URL: http://product-service:5002
+    depends_on:
+      postgres: { condition: service_healthy }
+      user-service: { condition: service_healthy }
+      product-service: { condition: service_healthy }
+
+  frontend:
+    build: ./services/frontend
+    image: ${DOCKERHUB_USER:-shopsphere}/shopsphere-frontend:${IMAGE_TAG:-latest}
+    environment:
+      APP_VERSION: ${APP_VERSION:-v1.0.0}
+      USER_SERVICE_URL: http://user-service:5001
+      PRODUCT_SERVICE_URL: http://product-service:5002
+      ORDER_SERVICE_URL: http://order-service:5003
+    ports:
+      - "${FRONTEND_PORT:-8000}:5000"
+    depends_on:
+      user-service: { condition: service_healthy }
+      product-service: { condition: service_healthy }
+      order-service: { condition: service_healthy }
+
+volumes:
+  pgdata:
