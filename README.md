@@ -44,3 +44,5 @@ cd services/user-service && pip install -r requirements-dev.txt && pytest
 docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
 docker compose -f docker-compose.yml -f docker-compose.test.yml run --rm functional-tests
 ```
+
+_Pipeline triggered automatically via GitHub webhook._
